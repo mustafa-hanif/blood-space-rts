@@ -3,16 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Blood Wasm · Mars Space RTS (Isometric)</title>
+    <title>Mars Space RTS</title>
     <style>
+      @font-face {
+        font-family: "Oxanium";
+        src: url("./fonts/oxanium.woff2") format("woff2");
+        font-weight: 200 800;
+        font-display: block;
+      }
+      /* Painted field equipment: warm gunmetal plates with cut corners, bone lettering,
+         hazard yellow, and the green of the crystals for money */
       :root {
-        --bg: #161e26;
-        --panel: rgba(20, 28, 36, 0.86);
-        --border: rgba(255, 255, 255, 0.12);
-        --text: #eef3f8;
-        --muted: #93a6b8;
-        --accent: #f59e0b;
-        --cyan: #22d3ee;
+        --edge: #0f0b09;
+        --rim: #6d5c4c;
+        --plate: #342b25;
+        --plate-dark: #221c18;
+        --well: #15110e;
+        --text: #eee2cc;
+        --muted: #ab9985;
+        --hazard: #eda52b;
+        --crystal: #7df0c4;
+        --bad: #ff7657;
+        --stripes: repeating-linear-gradient(-45deg, var(--hazard) 0 7px, #1a1411 7px 14px);
       }
       * {
         box-sizing: border-box;
@@ -23,9 +35,9 @@
         width: 100%;
         height: 100%;
         overflow: hidden;
-        background: radial-gradient(circle at 50% 42%, #232f3d 0%, #141b22 72%);
+        background: #2a1d17;
         color: var(--text);
-        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+        font-family: "Oxanium", sans-serif;
         user-select: none;
       }
       #viewport {
@@ -37,71 +49,112 @@
         width: 100%;
         height: 100%;
       }
+
+      /* A plate: dark outline, worn metal rim, painted face. --cut sets its corners */
+      .panel {
+        --cut: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+        position: relative;
+        isolation: isolate;
+        clip-path: var(--cut);
+        background: var(--edge);
+        pointer-events: auto;
+      }
+      .panel::before,
+      .panel::after {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: 2px;
+        clip-path: var(--cut);
+        background: linear-gradient(180deg, #8d7862, var(--rim) 30%, #41362d);
+      }
+      .panel::after {
+        inset: 4px;
+        background: linear-gradient(180deg, var(--plate), var(--plate-dark));
+      }
+
       .hud-top {
         position: fixed;
-        top: 14px;
+        top: 0;
         left: 14px;
         right: 14px;
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         justify-content: space-between;
         gap: 10px;
         pointer-events: none;
         z-index: 10;
       }
-      .pill-group {
+      /* Both top plates hang from the edge of the screen */
+      .hud-top .panel {
+        --cut: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px));
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 8px 12px;
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        backdrop-filter: blur(8px);
-        pointer-events: auto;
+        margin-top: -4px;
+        padding: 10px 12px 9px;
       }
       .title {
-        font-weight: 700;
-        font-size: 14px;
-        letter-spacing: -0.01em;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 0 6px;
+        font-size: 17px;
+        font-weight: 800;
+        line-height: 1;
       }
-      .badge {
-        font-size: 11px;
-        font-weight: 600;
-        padding: 3px 8px;
-        border-radius: 999px;
-        border: 1px solid var(--border);
-        color: var(--muted);
+      .title svg {
+        width: 22px;
+        height: 22px;
       }
-      .badge.ok {
-        color: #4ade80;
-        border-color: rgba(74, 222, 128, 0.35);
-        background: rgba(74, 222, 128, 0.1);
-      }
-      .badge.gpu {
-        color: var(--cyan);
-        border-color: rgba(34, 211, 238, 0.38);
-        background: rgba(34, 211, 238, 0.1);
-      }
+
       button {
         font: inherit;
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 600;
         color: var(--text);
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        border-radius: 8px;
+        background: none;
+        border: 0;
         padding: 5px 10px;
         cursor: pointer;
       }
-      button:hover {
-        background: rgba(255, 255, 255, 0.14);
+      button:focus-visible {
+        outline: 2px solid var(--hazard);
+        outline-offset: -2px;
       }
+      .hud-top button {
+        border-left: 1px solid rgba(0, 0, 0, 0.55);
+        box-shadow: inset 1px 0 0 rgba(255, 235, 205, 0.08);
+      }
+      .hud-top button:first-child {
+        border-left: 0;
+        box-shadow: none;
+      }
+      .hud-top button:hover {
+        color: var(--hazard);
+      }
+      /* Switches carry a lamp that is lit while they are on */
+      .switch::before {
+        content: "";
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        margin-right: 7px;
+        background: #0d0a08;
+        box-shadow: 0 0 0 1px #000, 0 1px 0 1px rgba(255, 235, 205, 0.14);
+      }
+      .switch[aria-pressed="true"]::before {
+        background: var(--hazard);
+        box-shadow: 0 0 0 1px #000, 0 0 7px rgba(237, 165, 43, 0.75);
+      }
+      .switch[aria-pressed="false"] {
+        color: var(--muted);
+      }
+
       .command-bar {
         position: fixed;
         left: 14px;
         right: 14px;
-        bottom: 14px;
+        bottom: 12px;
         display: flex;
         align-items: flex-end;
         justify-content: space-between;
@@ -109,165 +162,228 @@
         z-index: 10;
         pointer-events: none;
       }
-      .panel {
-        background: linear-gradient(180deg, rgba(38, 48, 58, 0.94), rgba(17, 23, 30, 0.96));
-        border: 1px solid rgba(245, 158, 11, 0.38);
-        border-radius: 8px;
-        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-        pointer-events: auto;
+      /* The map is a diamond, so its frame can lose most of its corners */
+      .radar {
+        --cut: polygon(30px 0, calc(100% - 30px) 0, 100% 30px, 100% calc(100% - 30px), calc(100% - 30px) 100%, 30px 100%, 0 calc(100% - 30px), 0 30px);
+        flex: none;
+        padding: 9px;
+      }
+      .radar::after {
+        background: radial-gradient(circle, #2b221c, var(--well) 72%);
       }
       #minimap {
-        display: block;
-        width: 184px;
-        height: 184px;
+        width: 180px;
+        height: 180px;
         cursor: crosshair;
       }
       .info {
-        flex: 0 1 380px;
-        padding: 10px 14px;
-        text-align: center;
+        flex: 0 1 390px;
+        padding: 14px 16px 13px;
       }
       #credits {
-        font-size: 24px;
-        font-weight: 800;
-        font-variant-numeric: tabular-nums;
-        color: #86efac;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-size: 30px;
+        font-weight: 700;
+        line-height: 1;
+        color: var(--crystal);
       }
       #credits.short {
-        color: #f87171;
+        color: var(--bad);
+      }
+      .crystal {
+        width: 1em;
+        height: 1em;
+        flex: none;
+        vertical-align: -0.14em;
       }
       #selection {
-        margin-top: 2px;
+        margin-top: 8px;
         min-height: 18px;
-        font-size: 13px;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1.25;
+        text-align: center;
       }
       .keys {
-        margin-top: 6px;
-        font-size: 11px;
-        line-height: 1.8;
+        margin-top: 9px;
+        padding-top: 7px;
+        border-top: 1px solid rgba(0, 0, 0, 0.5);
+        box-shadow: inset 0 1px 0 rgba(255, 235, 205, 0.07);
+        font-size: 11.5px;
+        line-height: 1.7;
+        text-align: center;
         color: var(--muted);
       }
+      kbd {
+        font: inherit;
+        font-weight: 700;
+        color: var(--text);
+        white-space: nowrap;
+      }
+
       .build {
         display: grid;
         grid-auto-flow: column;
-        grid-auto-columns: 74px;
-        gap: 6px;
-        padding: 8px;
+        grid-auto-columns: 76px;
+        gap: 4px;
+        padding: 18px 10px 10px;
+      }
+      .build .stripes {
+        position: absolute;
+        top: 4px;
+        left: 14px;
+        right: 4px;
+        height: 8px;
+        background: var(--stripes);
       }
       .build button {
         position: relative;
-        height: 110px;
-        padding: 4px 2px;
-        border-radius: 5px;
+        height: 112px;
+        padding: 0 0 24px;
         overflow: hidden;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: flex-end;
-        font-size: 11px;
+        font-size: 11.5px;
+        line-height: 1.1;
+        background: radial-gradient(circle at 50% 38%, #6b4a38, #35261e 75%);
+        box-shadow: inset 0 0 0 1px var(--edge), inset 0 2px 0 1px rgba(255, 225, 190, 0.16);
       }
-      .build button.poor img,
-      .build button.poor .name {
-        opacity: 0.4;
+      .build button:hover {
+        background: radial-gradient(circle at 50% 38%, #93603f, #4a3024 75%);
+        box-shadow: inset 0 0 0 2px var(--hazard);
+      }
+      .build button:active {
+        padding-top: 2px;
+        background: #2b1f19;
       }
       .build img {
-        width: 48px;
-        height: 48px;
+        width: 52px;
+        height: 52px;
         object-fit: contain;
       }
+      .build .name {
+        display: flex;
+        align-items: center;
+        min-height: 26px;
+        padding: 0 7px;
+        text-align: center;
+        text-shadow: 0 1px 2px #000;
+      }
       .build .cost {
-        color: #86efac;
-        font-variant-numeric: tabular-nums;
+        position: absolute;
+        left: 1px;
+        right: 1px;
+        bottom: 1px;
+        height: 22px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        background: var(--well);
+        color: var(--crystal);
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .build .poor img,
+      .build .poor .name {
+        opacity: 0.45;
       }
       .build .poor .cost {
-        color: #f87171;
+        color: var(--bad);
+      }
+      .build .locked {
+        padding-bottom: 32px;
+        background: #251e1a;
       }
       .build .locked img {
-        opacity: 0.25;
+        opacity: 0.32;
         filter: grayscale(1);
       }
       .build .locked .name {
-        opacity: 0.45;
+        color: var(--muted);
       }
       .build .locked .cost {
         color: var(--muted);
-        font-size: 10px;
+        height: 30px;
+        padding: 0 3px;
+        font-size: 10.5px;
+        font-weight: 500;
       }
       .build .sell {
+        padding: 0 6px;
         justify-content: center;
-        color: #fca5a5;
+        gap: 6px;
+        color: var(--bad);
       }
-      .site-label {
-        position: fixed;
-        transform: translate(-50%, -50%);
-        color: #fde68a;
-        font-size: 13px;
-        font-weight: 700;
-        text-shadow: 0 1px 3px #000;
-        white-space: nowrap;
-        pointer-events: none;
-        z-index: 8;
+      .build .sell b {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 14px;
+        color: var(--crystal);
       }
       .build .wipe {
         position: absolute;
-        inset: 0;
+        inset: 0 0 23px;
         display: none;
         pointer-events: none;
       }
       .build .count {
         position: absolute;
-        top: 3px;
-        right: 5px;
-        font-size: 14px;
-        color: #fde68a;
+        top: 5px;
+        right: 6px;
+        font-size: 17px;
+        font-weight: 800;
+        color: var(--hazard);
+        text-shadow: 0 1px 2px #000;
       }
       .build .hotkey {
         position: absolute;
-        top: 3px;
-        left: 5px;
-        color: var(--muted);
+        top: 5px;
+        left: 6px;
+        font-weight: 700;
+        color: #cbb79e;
+      }
+
+      .site-label {
+        position: fixed;
+        transform: translate(-50%, -50%);
+        color: #ffd98a;
+        font-size: 14px;
+        font-weight: 700;
+        text-shadow: 0 1px 3px #000, 0 0 2px #000;
+        white-space: nowrap;
+        pointer-events: none;
+        z-index: 8;
       }
       #message {
         position: fixed;
         left: 50%;
-        bottom: 220px;
+        bottom: 236px;
         transform: translateX(-50%);
-        padding: 6px 14px;
-        border-radius: 6px;
-        background: rgba(15, 20, 26, 0.85);
-        color: #fde68a;
-        font-size: 14px;
-        font-weight: 600;
+        padding: 9px 20px 9px 32px;
+        background: linear-gradient(90deg, transparent 18px, var(--plate-dark) 18px), var(--stripes);
+        color: #ffd98a;
+        font-size: 16px;
+        font-weight: 700;
+        white-space: nowrap;
         opacity: 0;
         transition: opacity 0.25s;
         pointer-events: none;
         z-index: 12;
       }
-      #outcome {
-        position: fixed;
-        inset: 0;
-        display: none;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 14px;
-        background: rgba(8, 12, 16, 0.55);
-        z-index: 15;
-      }
-      #outcome h1 {
-        margin: 0;
-        font-size: 56px;
-        letter-spacing: 0.04em;
-        text-shadow: 0 3px 14px #000;
-      }
-      #outcome button {
-        font-size: 15px;
-        padding: 9px 20px;
-      }
       .payout {
         position: fixed;
-        color: #86efac;
-        font-size: 16px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--crystal);
+        font-size: 18px;
         font-weight: 800;
         text-shadow: 0 1px 3px #000;
         pointer-events: none;
@@ -280,42 +396,48 @@
           opacity: 0;
         }
       }
-      @media (max-width: 1180px) {
-        .build {
-          grid-auto-columns: 62px;
-          gap: 4px;
-        }
-        .keys {
-          display: none;
-        }
+
+      /* The result is a painted band across the battlefield */
+      #outcome {
+        position: fixed;
+        inset: 0;
+        display: none;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: center;
+        background: rgba(20, 11, 7, 0.55);
+        z-index: 15;
       }
-      @media (max-width: 900px) {
-        .keys {
-          display: none;
-        }
-        .build {
-          grid-auto-flow: row;
-          grid-template-columns: repeat(4, 62px);
-        }
-        #minimap {
-          width: 130px;
-          height: 130px;
-        }
+      .band {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 18px;
+        padding: 40px 20px 36px;
+        background: var(--stripes) top / 100% 12px no-repeat, var(--stripes) bottom / 100% 12px no-repeat, linear-gradient(180deg, var(--plate), var(--plate-dark));
       }
-      kbd {
-        font-family: ui-monospace, SFMono-Regular, monospace;
-        font-size: 11px;
-        color: var(--text);
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.18);
-        border-radius: 4px;
-        padding: 1px 5px;
-        white-space: nowrap;
+      #outcome h1 {
+        margin: 0;
+        font-size: clamp(48px, 9vw, 104px);
+        font-weight: 800;
+        line-height: 1;
       }
+      #outcome button {
+        padding: 11px 26px 10px;
+        font-size: 17px;
+        font-weight: 700;
+        color: #1c130c;
+        background: var(--hazard);
+        clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+      }
+      #outcome button:hover {
+        background: #ffc35a;
+      }
+
       #marquee {
         position: fixed;
-        border: 1.5px solid #22d3ee;
-        background: rgba(34, 211, 238, 0.14);
+        border: 2px solid var(--hazard);
+        background: rgba(237, 165, 43, 0.12);
         pointer-events: none;
         display: none;
         z-index: 20;
@@ -324,58 +446,140 @@
         position: fixed;
         inset: 0;
         display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
-        background: #161e26;
-        color: var(--text);
-        font-size: 14px;
+        gap: 20px;
+        padding: 20px;
+        text-align: center;
+        background: #2a1d17;
+        font-size: 16px;
         z-index: 30;
         transition: opacity 0.25s ease;
+      }
+      #loading strong {
+        font-size: clamp(34px, 7vw, 68px);
+        font-weight: 800;
+        line-height: 1;
+      }
+      #loading i {
+        width: 260px;
+        height: 14px;
+        background: var(--stripes);
+        background-size: 19.8px 100%;
+        animation: roll 0.7s linear infinite;
+      }
+      @keyframes roll {
+        to {
+          background-position-x: 19.8px;
+        }
       }
       #loading.hidden {
         opacity: 0;
         pointer-events: none;
+      }
+      #loading.hidden i {
+        animation: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #loading i {
+          animation: none;
+        }
+      }
+
+      @media (max-width: 1180px) {
+        .build {
+          grid-auto-columns: 64px;
+          gap: 3px;
+        }
+        .build button {
+          font-size: 11px;
+        }
+        .keys {
+          display: none;
+        }
+      }
+      @media (max-width: 900px) {
+        .command-bar {
+          flex-wrap: wrap;
+          justify-content: center;
+        }
+        .build {
+          grid-auto-flow: row;
+          grid-template-columns: repeat(4, 64px);
+        }
+        #minimap {
+          width: 120px;
+          height: 120px;
+        }
+        .info {
+          flex: 1 1 150px;
+        }
+        #message {
+          bottom: 430px;
+        }
+      }
+      @media (max-width: 680px) {
+        .hud-top {
+          justify-content: center;
+        }
+        .hud-top .title {
+          display: none;
+        }
+        .hud-top button {
+          padding: 5px 9px;
+          white-space: nowrap;
+        }
       }
     </style>
     </head>
   <body>
     <div id="viewport"></div>
     <div id="marquee"></div>
-    <div id="loading">Loading Blood Wasm &amp; Kenney Space Kit…</div>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="crystal" viewBox="0 0 24 24">
+        <path fill="#2f9f78" d="M4.5 9 1.5 13.5 3 22h4l1-9z" />
+        <path fill="#5fd8ab" d="M4.5 9 8 13l-1 9H5z" />
+        <path fill="#227a5b" d="M20 11.5 16.5 15l.5 7h4l1.5-6.5z" />
+        <path fill="#4cc79a" d="M20 11.5 16.5 15l.5 7h2z" />
+        <path fill="#46c497" d="M12 1 7 8l1.5 14H12z" />
+        <path fill="#a8ffe0" d="M12 1l5 7-1.5 14H12z" />
+      </symbol>
+    </svg>
+    <div id="loading"><strong>Mars Space RTS</strong><i></i><span>Landing the first units</span></div>
 
     <div class="hud-top">
-      <div class="pill-group">
-        <span class="title">Mars Space RTS</span>
-        <span id="renderer-badge" class="badge gpu">Renderer…</span>
-        <span id="wasm-badge" class="badge">Wasm…</span>
-      </div>
-      <div class="pill-group">
-        <button id="btn-sound" type="button" title="Mute or unmute (M)">Sound: On</button>
-        <button id="btn-fx" type="button">Effects: On</button>
-        <button id="btn-clouds" type="button">Clouds: On</button>
-        <button id="btn-all" type="button" title="Select every armed unit">Select Army</button>
-        <button id="btn-reset" type="button">New Game</button>
+      <div class="panel title"><svg aria-hidden="true"><use href="#crystal" /></svg>Mars Space RTS</div>
+      <div class="panel">
+        <button id="btn-sound" class="switch" type="button" title="Mute or unmute (M)">Sound</button>
+        <button id="btn-fx" class="switch" type="button" title="Glow, heat haze and blowing sand">Effects</button>
+        <button id="btn-clouds" class="switch" type="button" aria-pressed="true" title="Cloud shadows">Clouds</button>
+        <button id="btn-all" type="button" title="Select every armed unit">Select army</button>
+        <button id="btn-reset" type="button">New game</button>
       </div>
     </div>
 
     <div id="message"></div>
     <div id="outcome">
-      <h1></h1>
-      <button type="button">New Game</button>
+      <div class="band">
+        <h1></h1>
+        <button type="button">New game</button>
+      </div>
     </div>
     <div class="command-bar">
-      <canvas id="minimap" class="panel" width="368" height="368" aria-label="Minimap"></canvas>
+      <div class="panel radar"><canvas id="minimap" width="368" height="368" aria-label="Minimap"></canvas></div>
       <div class="panel info">
-        <div id="credits">$0</div>
+        <div id="credits" title="Credits"><svg class="crystal" aria-hidden="true"><use href="#crystal" /></svg><span id="credit-count">0</span></div>
         <div id="selection"></div>
         <div class="keys">
-          <kbd>L-Click</kbd>/<kbd>Drag</kbd> select · <kbd>Double-click</kbd> all of a type · <kbd>R-Click</kbd> move, mine, build, attack<br />
-          <kbd>WASD</kbd> pan · <kbd>Q</kbd>/<kbd>E</kbd> rotate · <kbd>Scroll</kbd> zoom · <kbd>F</kbd> attack-move · <kbd>1</kbd>–<kbd>8</kbd> build
+          <kbd>Click</kbd> or <kbd>drag</kbd> to select, <kbd>double-click</kbd> for all of a type<br />
+          <kbd>Right-click</kbd> to move, mine, build or attack, <kbd>F</kbd> to attack-move<br />
+          <kbd>WASD</kbd> pan, <kbd>Q</kbd> <kbd>E</kbd> rotate, <kbd>scroll</kbd> zoom, <kbd>1</kbd> to <kbd>8</kbd> build
         </div>
       </div>
-      <div id="build" class="panel build"></div>
+      <div id="build" class="panel build"><span class="stripes"></span></div>
     </div>
 
-    <script type="module" src="./game-sjw2pmqm.js"></script>
+    <script type="module" src="./game-6mq3j8jk.js"></script>
   </body>
 </html>
